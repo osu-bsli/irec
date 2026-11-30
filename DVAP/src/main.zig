@@ -2,7 +2,7 @@ const std = @import("std");
 // const c_libs = @import("clibs.zig");
 const gl = @import("gl");
 const glfw = @import("glfw");
-const csv = @import("csv");
+const csv_lib = @import("csv");
 const Io = std.Io;
 const zm = @import("zmath");
 
@@ -72,9 +72,9 @@ pub fn main(init: std.process.Init) !void {
     // const a = c.e.chicken(0);
     // const b = c.e.amongus(0.003);
 
-    var csv_thing = csv.csv_init();
-    _ = &csv_thing;
-    csv.csv_read(&csv_thing, "C:/Users/jerry/Documents/Projects/irec/flight-data-logs/nomad_irec_2026_6_18/analysis/2026-06-17 Nomad IREC EasyMini Poland.csv"); // idk change this or something
+    var csv_file = csv_lib.csv_init();
+    csv_lib.csv_read(&csv_file, "C:/Users/ianb5/Desktop/Github/irec/DVAP/src/flight.csv");
+    // std.debug.print("Data from CSV: {}\n", .{csv_file.data[0][0]});
 
     // _ = &a;
     // _ = &b;
@@ -184,7 +184,7 @@ pub fn main(init: std.process.Init) !void {
 
         // Set translation
         const current_time: f64 = glfw.glfwGetTime();
-        const rocket_y: f32 = launch(csv_thing, start_time, current_time);
+        const rocket_y: f32 = launch(csv_file, start_time, current_time);
         var translation = [4]f32{ 0.0, rocket_y + 2.0, 0.0, 0.0 };
         gl.glUniform4fv(gl.glGetUniformLocation(shader.ID, "translation"), 1, &translation);
 
@@ -209,12 +209,14 @@ pub fn main(init: std.process.Init) !void {
 
     try stdout_writer.flush(); // Don't forget to flush!
 
+    csv_lib.csv_cleanup(&csv_file);
+
     if (std.debug.runtime_safety == true) {
         glfw.glfwTerminate();
     }
 }
 
-fn searchForTime(csv_file: csv.CSV_file, target_time: f32) c_uint {
+fn searchForTime(csv_file: csv_lib.CSV, target_time: f32) c_uint {
     const target: f32 = @floatCast(csv_file.data[0][3] + target_time); // time column currently hardcoded
     if (target >= csv_file.data[csv_file.data_rows - 1][3]) {
         return csv_file.data_rows - 1;
@@ -237,7 +239,7 @@ fn searchForTime(csv_file: csv.CSV_file, target_time: f32) c_uint {
     return index;
 }
 
-fn launch(csv_file: csv.CSV_file, start_time: f64, current_time: f64) f32 {
+fn launch(csv_file: csv_lib.CSV, start_time: f64, current_time: f64) f32 {
     const time_diff: f32 = @floatCast((current_time - start_time) / 3); // slowed down a bit
     const row: c_uint = searchForTime(csv_file, time_diff);
     const altitude: f32 = @floatCast(csv_file.data[row][8] - csv_file.data[0][8]); // altitude column currently hardcoded
