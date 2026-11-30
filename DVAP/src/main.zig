@@ -28,6 +28,14 @@ var camera = camera_lib.Camera{
 var window_width: c_int = 800;
 var window_height: c_int = 600;
 
+const Mode = enum {
+    Replay,
+    Paused,
+    Live,
+};
+
+var CurrentMode: Mode = Mode.Paused; // P for pause, R for replay, L for live
+
 pub fn main(init: std.process.Init) !void {
     const arena: std.mem.Allocator = init.arena.allocator();
 
@@ -103,9 +111,7 @@ pub fn main(init: std.process.Init) !void {
     );
     shader.use();
 
-    // var camera = camera_lib.Camera{
-    //     .pos = .{ 0.0, 0.0, 0.0, 0.0 },
-    // };
+    // Camera definition moved to global scope
     camera.enableMouseLooking(true);
 
     // Location of the projection and view matrixes in vertex.glsl
@@ -152,13 +158,14 @@ pub fn main(init: std.process.Init) !void {
 
     gl.glEnable(gl.GL_DEPTH_TEST);
 
-    const start_time: f64 = glfw.glfwGetTime();
+    // const start_time: f64 = glfw.glfwGetTime();
 
     while (glfw.glfwWindowShouldClose(graphics_context.window) != glfw.GLFW_TRUE) {
         gl.glClearColor(0.529, 0.808, 0.922, 1.0);
         gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT);
 
         processInput(graphics_context.window);
+        handle_mode();
 
         delta_time_lib.updateDeltaTime(); // find time between frames
 
@@ -183,9 +190,10 @@ pub fn main(init: std.process.Init) !void {
         gl.glUniformMatrix4fv(view_loc, 1, gl.GL_FALSE, zm.arrNPtr(&camera.view));
 
         // Set translation
-        const current_time: f64 = glfw.glfwGetTime();
-        const rocket_y: f32 = launch(csv_file, start_time, current_time);
-        var translation = [4]f32{ 0.0, rocket_y + 2.0, 0.0, 0.0 };
+        // const current_time: f64 = glfw.glfwGetTime();
+        // const rocket_y: f32 = launch(csv_file, start_time, current_time);
+        const rocket_y: f32 = 2.0;
+        var translation = [4]f32{ 0.0, rocket_y + 2.0, 0.0, 0.0 }; // Shift the rocket up to the starting position
         gl.glUniform4fv(gl.glGetUniformLocation(shader.ID, "translation"), 1, &translation);
 
         gl.glDrawArrays(gl.GL_TRIANGLES, 0, verts.len / 6); // Divide by 6 because thats the number of floats per vertex
@@ -248,37 +256,30 @@ fn launch(csv_file: csv_lib.CSV, start_time: f64, current_time: f64) f32 {
     return altitude;
 }
 
+fn handle_mode() void {
+    switch (CurrentMode) {
+        Mode.Paused => {
+            camera.enableMouseLooking(true);
+        },
+        Mode.Live => {
+            // Revieve in incomming data and move the rocket
+            // Have the camera locked onto the rocket
+            camera.enableMouseLooking(false);
+        },
+        Mode.Replay => {
+            // Replay the CSV file -- optionally from a starting time
+            // Have the camera locked on to the rocket
+            camera.enableMouseLooking(false);
+        },
+    }
+}
+
 pub export fn framebufferSizeCallback(window: ?*glfw.GLFWwindow, width: c_int, height: c_int) void {
     _ = &window;
     window_width = width;
     window_height = height;
     gl.glViewport(0, 0, width, height);
 }
-
-// pub export fn processInput(window: ?*glfw.GLFWwindow, key: c_int, scancode: c_int, action: c_int, mods: c_int) void {
-//     _ = &key;
-//     _ = &scancode;
-//     _ = &action;
-//     _ = &mods;
-//     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_ESCAPE) == glfw.GLFW_PRESS) {
-//         glfw.glfwSetWindowShouldClose(window, glfw.GLFW_TRUE);
-//     }
-
-//     // Movement
-//     const camera_speed: f32 = 10.0 * delta_time_lib.delta_time;
-//     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_W) == glfw.GLFW_PRESS) {
-//         camera.move(camera_lib.MOVE_DIR.MOVE_FORWARD, camera_speed);
-//     }
-//     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_A) == glfw.GLFW_PRESS) {
-//         camera.move(camera_lib.MOVE_DIR.MOVE_LEFT, camera_speed);
-//     }
-//     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_S) == glfw.GLFW_PRESS) {
-//         camera.move(camera_lib.MOVE_DIR.MOVE_BACKWARD, camera_speed);
-//     }
-//     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_D) == glfw.GLFW_PRESS) {
-//         camera.move(camera_lib.MOVE_DIR.MOVE_RIGHT, camera_speed);
-//     }
-// }
 
 pub export fn processInput(window: ?*glfw.GLFWwindow) void {
     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_ESCAPE) == glfw.GLFW_PRESS) {
@@ -309,6 +310,14 @@ pub export fn processInput(window: ?*glfw.GLFWwindow) void {
         camera.move(camera_lib.MOVE_DIR.MOVE_DOWN, camera_speed);
     }
 
+    if (glfw.glfwGetKey(window, glfw.GLFW_KEY_P) == glfw.GLFW_PRESS) {
+        CurrentMode = Mode.Paused;
+    } else if (glfw.glfwGetKey(window, glfw.GLFW_KEY_R) == glfw.GLFW_PRESS) {
+        CurrentMode = Mode.Replay;
+    } else if (glfw.glfwGetKey(window, glfw.GLFW_KEY_L) == glfw.GLFW_PRESS) {
+        CurrentMode = Mode.Live;
+    }
+
     // View wiremesh
     if (glfw.glfwGetKey(window, glfw.GLFW_KEY_X) == glfw.GLFW_PRESS) {
         gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_LINE);
@@ -323,9 +332,19 @@ var first_mouse: bool = true;
 pub export fn mouseCallback(window: ?*glfw.GLFWwindow, mouse_x: f64, mouse_y: f64) void {
     _ = &window;
 
-    if (glfw.glfwGetMouseButton(window, glfw.GLFW_MOUSE_BUTTON_RIGHT) != glfw.GLFW_PRESS) {
-        return;
+    // if (camera.is_using_mouse == false) {
+    //     first_mouse = true;
+    //     return;
+    // }
+
+    // Only move mouse if the right mouse button is clicked
+    if (CurrentMode != Mode.Paused) {
+        if (glfw.glfwGetMouseButton(window, glfw.GLFW_MOUSE_BUTTON_RIGHT) != glfw.GLFW_PRESS) {
+            first_mouse = true;
+            return;
+        }
     }
+
     // Check whether the program just started
     // Handle the mouse such that there is no jerky motion when the mouse first enters the screen
     if (first_mouse) {
@@ -341,7 +360,7 @@ pub export fn mouseCallback(window: ?*glfw.GLFWwindow, mouse_x: f64, mouse_y: f6
     last_mouse_y = mouse_y;
 
     // Convert the mouse change in position to a reasonable change in position for the camera
-    const sensitivity: f64 = 250.0 * delta_time_lib.delta_time;
+    const sensitivity: f64 = 200.0 * delta_time_lib.delta_time;
     mouse_offset_x *= sensitivity;
     mouse_offset_y *= sensitivity;
 
