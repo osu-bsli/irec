@@ -5,6 +5,7 @@ const glfw = @import("glfw");
 const csv_lib = @import("csv");
 const Io = std.Io;
 const zm = @import("zmath");
+const dvui = @import("dvui");
 
 const rocket_verts = @import("rocket_vertices.zig");
 const ground_verts = @import("ground_verts.zig");
