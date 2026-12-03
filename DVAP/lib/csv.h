@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 typedef struct {
     unsigned int cols; // Number going across x-axis -- FOR THE WHOLE FILE
@@ -63,16 +64,31 @@ void csv_read(CSV* csv, const char* path) {
         return;
     }
 
-    // Count the numebr of cols
+    const uint32_t MAX_FILE_SIZE = 60 * 1024 * 1024;
+    uint8_t file_buffer[MAX_FILE_SIZE] = { 0 };
+
+    // Read file
     int c = '\0';
+    uint32_t file_size = 0;
     unsigned int chars_in_first_row = 0; // Used for the headers later
-    while ((c = getc(file)) != '\n' && c != EOF) {
-        if (c == ',') {
-            ++csv->cols;
-        }
-        ++chars_in_first_row;
+    while (c = getc(file) && file_size < MAX_FILE_SIZE && c != EOF) {
+        file_buffer[file_size] = c;
+        file_size += 1;
     }
-    ++csv->cols; // Because there is one extra at the end - i.e. a,b,c,d has 4 but 3 commas
+
+    uint32_t num_columns = 0;
+    c = '\0';
+    int32_t i = 0;
+    while (c != '\n') {
+        c = file_buffer[i];
+        if (file_buffer[i] == ',')
+        {
+            num_columns += 1;
+        }
+        i += 1;
+    }
+
+    //++csv->cols; // Because there is one extra at the end - i.e. a,b,c,d has 4 but 3 commas
 
     // The number of headers and number of data_colums are the same as the csv->cols
     csv->num_headers = csv->cols;
@@ -80,8 +96,9 @@ void csv_read(CSV* csv, const char* path) {
 
     // Set the names of the headers
     // Get the first row of the csv file
-    char* row_one = (char*)malloc(sizeof(char) * chars_in_first_row + 1);
-    row_one[chars_in_first_row] = '\0'; // Remember to terminate the string
+    char* row_one = (char*)calloc(chars_in_first_row, sizeof(char));
+    size_t size = chars_in_first_row;
+    //row_one[chars_in_first_row] = '\0'; // Remember to terminate the string
     // Reset the file poitner
     rewind(file);
     // Copy the first string into row_one
